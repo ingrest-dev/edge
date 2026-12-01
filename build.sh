@@ -6,14 +6,17 @@ LJ=/usr/local/luajit
 LIB=$P/lualib
 cd /src
 
-cmake -S brotli/deps/brotli -B brotli/deps/brotli/out -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBROTLI_DISABLE_TESTS=ON >/dev/null
+HARDEN="-D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full"
+HARDEN_LD="-Wl,-z,relro,-z,now"
+
+cmake -S brotli/deps/brotli -B brotli/deps/brotli/out -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBROTLI_DISABLE_TESTS=ON -DCMAKE_C_FLAGS="-O2 $HARDEN" >/dev/null
 cmake --build brotli/deps/brotli/out --target brotlienc -j"$(nproc)" >/dev/null
 
 MS=/usr/local/modsecurity
 (
 	cd libmodsecurity
 	sh build.sh >/dev/null
-	./configure --prefix=$MS --disable-static --disable-examples --disable-doxygen-doc \
+	CFLAGS="-O2 $HARDEN" CXXFLAGS="-O2 $HARDEN" LDFLAGS="$HARDEN_LD" ./configure --prefix=$MS --disable-static --disable-examples --disable-doxygen-doc \
 		--with-yajl --with-pcre2 --without-libxml --without-curl --without-lua --without-lmdb \
 		--without-ssdeep --without-geoip --without-maxmind >/dev/null
 	make -j"$(nproc)" >/dev/null
@@ -42,7 +45,7 @@ done
 
 cd nginx
 ./configure --prefix=$P --build="ingrest-${version##*.}" \
-	--with-cc-opt="-O2 -DNGX_LUA_ABORT_AT_PANIC" --with-ld-opt="-Wl,-rpath,$LJ/lib" \
+	--with-cc-opt="-O2 $HARDEN -DNGX_LUA_ABORT_AT_PANIC" --with-ld-opt="-Wl,-rpath,$LJ/lib $HARDEN_LD" \
 	--error-log-path=stderr --http-log-path=/tmp/access.log --pid-path=/tmp/nginx.pid --lock-path=/tmp/nginx.lock \
 	--http-client-body-temp-path=/tmp/client_body --http-proxy-temp-path=/tmp/proxy \
 	--http-fastcgi-temp-path=/tmp/fastcgi --http-uwsgi-temp-path=/tmp/uwsgi --http-scgi-temp-path=/tmp/scgi \
@@ -64,7 +67,7 @@ rm -rf $P/html $P/logs $P/modules/ngx_stream_geoip2_module.so
 for lib in resty-core resty-lrucache resty-string; do
 	make -C "$lib" install PREFIX=$P LUA_LIB_DIR=$LIB >/dev/null
 done
-make -C cjson LUA_INCLUDE_DIR="$LUAJIT_INC" >/dev/null
+make -C cjson LUA_INCLUDE_DIR="$LUAJIT_INC" CFLAGS="-O3 -Wall -pedantic -DNDEBUG $HARDEN" LDFLAGS="$HARDEN_LD" >/dev/null
 install -m755 cjson/cjson.so $LIB/cjson.so
 
 for d in nginx luajit ndk lua stream-lua resty-core resty-lrucache resty-string cjson brotli zstd geoip2 modsecurity libmodsecurity; do
