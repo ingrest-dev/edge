@@ -4,15 +4,24 @@ image=$1
 name=edge-smoke-$$
 here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
-trap 'docker rm -f "$name" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+files=$(docker create "$image")
+trap 'docker rm -f "$name" "$files" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 fail() { echo "$*"; docker logs "$name" 2>&1 | tail -20 || true; exit 1; }
 
 build="ingrest-$(sed 's/.*\.//' "$here/../VERSION")"
 docker run --rm "$image" nginx -V 2>&1 | grep -q -- "--with-http_v3_module" || fail "nginx -V lacks http_v3"
 docker run --rm "$image" nginx -v 2>&1 | grep -qF "($build)" || fail "nginx -v lacks $build"
-n=$(docker run --rm "$image" sh -c 'grep -c "\"ctx\"" /usr/local/nginx/directives.json')
+docker cp -q "$files:/usr/local/nginx/directives.json" "$work/directives.json"
+n=$(grep -c '"ctx"' "$work/directives.json")
 [ "$n" -gt 500 ] || fail "directives.json has $n forms"
-docker run --rm "$image" sh -c '! ls /usr/local/nginx/modules/ngx_stream_geoip2_module.so 2>/dev/null' || fail "stream geoip2 module is shipped"
+for f in /usr/local/nginx/modules/ngx_stream_geoip2_module.so /bin/sh /bin/bash /usr/bin/curl /usr/bin/perl /usr/local/luajit/bin; do
+	! docker cp -q "$files:$f" "$work/shipped" 2>/dev/null || fail "$f is shipped"
+done
+client=edge-smoke-client
+from=$(sed -n 's/^FROM \(debian:[^ ]*\) AS sources$/\1/p' "$here/../Dockerfile")
+printf 'FROM %s\nRUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/*\n' "$from" |
+	docker build -q -t "$client" - >/dev/null
+h3() { docker run --rm --network "container:$name" "$client" curl -sk --http3-only "$@"; }
 
 for c in fallback lua; do
 	openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 -subj "/CN=$c.test" \
@@ -55,11 +64,11 @@ upload() {
 }
 got=$(upload 'filename="ok.txt"')/$(upload "filename=\"ok.txt\"; filename*=UTF-8''shell.php")
 [ "$got" = 200/403 ] || fail "modsecurity multipart filename*: got '$got'"
-got=$(docker exec "$name" curl -sk --http3-only -o /dev/null -w '%{http_version} %{http_code}' https://127.0.0.1:8443/)
+got=$(h3 -o /dev/null -w '%{http_version} %{http_code}' https://127.0.0.1:8443/)
 [ "$got" = "3 200" ] || fail "HTTP/3: got '$got'"
 got=$(curl -sk --http2 https://127.0.0.1:18443/hello https://127.0.0.1:18443/hello | tr '\n' ' ')
 [ "$got" = "tcp ok tcp ok " ] || fail "ssl_client_hello_by_lua, clienthello API or ngx.ctx to requests: got '$got'"
-got=$(docker exec "$name" curl -sk --http3-only https://127.0.0.1:8443/hello https://127.0.0.1:8443/hello | tr '\n' ' ')
+got=$(h3 https://127.0.0.1:8443/hello https://127.0.0.1:8443/hello | tr '\n' ' ')
 [ "$got" = "quic ok quic ok " ] || fail "ssl_client_hello_by_lua over QUIC: got '$got'"
 got=$(curl -fs http://127.0.0.1:19000/)
 [ "$got" = backend ] || fail "stream balancer_by_lua: got '$got'"

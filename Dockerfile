@@ -74,7 +74,21 @@ RUN apt-get update \
 COPY build.sh /build.sh
 RUN sh /build.sh "${VERSION}"
 
-FROM debian:trixie-20261104-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
+FROM debian:trixie-20261104-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS runtime
+
+RUN --mount=type=bind,source=REFRESH,target=/tmp/refresh apt-get update \
+    && mkdir -p /debs /rootfs/var/lib/dpkg/status.d \
+    && cd /debs \
+    && apt-get download libcrypt1 libpcre2-8-0 libmaxminddb0 libyajl2 \
+    && for deb in *.deb; do \
+        name=$(dpkg-deb --field "$deb" Package) \
+        && dpkg-deb --ctrl-tarfile "$deb" | tar -xOf - ./control >"/rootfs/var/lib/dpkg/status.d/$name" \
+        && dpkg-deb --extract "$deb" /rootfs || exit 1; \
+    done \
+    && find /rootfs/usr/share/doc -type f ! -name copyright -delete \
+    && rm -rf /rootfs/usr/share/man /rootfs/usr/share/lintian /var/lib/apt/lists/*
+
+FROM gcr.io/distroless/cc-debian13:latest@sha256:e8343d4a7da8bb210df0c3ea29de38bbadbba6c773bed0cd8bde506fca3a5c44
 
 ARG VERSION
 LABEL dev.ingrest.image=edge \
@@ -83,15 +97,12 @@ LABEL dev.ingrest.image=edge \
       org.opencontainers.image.licenses=AGPL-3.0-only \
       org.opencontainers.image.version="${VERSION}"
 
-RUN --mount=type=bind,source=REFRESH,target=/tmp/refresh apt-get update \
-    && apt-get upgrade -y --no-install-recommends \
-    && apt-get install -y --no-install-recommends ca-certificates curl \
-        libssl3t64 libpcre2-8-0 zlib1g libmaxminddb0 libzstd1 libyajl2 libstdc++6 \
-    && rm -rf /var/lib/apt/lists/*
-
+COPY --from=runtime /rootfs /
 COPY --from=build /usr/local/nginx /usr/local/nginx
-COPY --from=build /usr/local/luajit /usr/local/luajit
+COPY --from=build /usr/local/luajit/lib /usr/local/luajit/lib
+COPY --from=build /usr/local/luajit/share /usr/local/luajit/share
 COPY --from=build /usr/local/modsecurity/lib /usr/local/modsecurity/lib
 COPY --from=directives /directives.json /usr/local/nginx/directives.json
-ENV PATH=/usr/local/nginx/sbin:$PATH
+ENV PATH=/usr/local/nginx/sbin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 STOPSIGNAL SIGQUIT
+CMD ["nginx", "-g", "daemon off;"]

@@ -49,7 +49,7 @@ EOF
 done
 
 cd nginx
-./configure --prefix=$P --build="ingrest-${version##*.}" \
+./configure --prefix=$P --build="ingrest-${version##*.}" --user=nobody --group=nobody \
 	--with-cc-opt="-O2 $HARDEN -DNGX_LUA_ABORT_AT_PANIC" --with-ld-opt="-Wl,-rpath,$LJ/lib $HARDEN_LD" \
 	--error-log-path=stderr --http-log-path=/tmp/access.log --pid-path=/tmp/nginx.pid --lock-path=/tmp/nginx.lock \
 	--http-client-body-temp-path=/tmp/client_body --http-proxy-temp-path=/tmp/proxy \
