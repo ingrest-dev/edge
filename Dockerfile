@@ -79,7 +79,7 @@ FROM debian:trixie-20261104-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a6
 RUN --mount=type=bind,source=REFRESH,target=/tmp/refresh apt-get update \
     && mkdir -p /debs /rootfs/var/lib/dpkg/status.d \
     && cd /debs \
-    && apt-get download libcrypt1 libpcre2-8-0 libmaxminddb0 libyajl2 \
+    && apt-get download libc6 libcrypt1 libgcc-s1 libmaxminddb0 libpcre2-8-0 libssl3t64 libstdc++6 libyajl2 libzstd1 zlib1g \
     && for deb in *.deb; do \
         name=$(dpkg-deb --field "$deb" Package) \
         && dpkg-deb --ctrl-tarfile "$deb" | tar -xOf - ./control >"/rootfs/var/lib/dpkg/status.d/$name" \
