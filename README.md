@@ -1,9 +1,10 @@
 # edge
 
-Web server image for the [Ingrest](https://github.com/ingrest-dev) panel: nginx mainline with the Lua module stack, HTTP/3, brotli, zstd, GeoIP2 and ModSecurity on Debian 13, plus the directive table the panel validates configs against.
+Web server image for the [Ingrest](https://github.com/ingrest-dev) panel: nginx mainline with the Lua module stack, HTTP/3, brotli, zstd, GeoIP2 and ModSecurity on distroless Debian 13, plus the directive table the panel validates configs against.
 
 ## Contents
 
+- Runtime on `gcr.io/distroless/cc-debian13`: no shell or package manager; binaries built with stack protector, FORTIFY, full RELRO, PIE and control-flow protection flags.
 - nginx from nginx.org, verified against the signing keys in `keys/nginx.gpg`.
 - Static modules: `lua-nginx-module`, `stream-lua-nginx-module`, `ngx_devel_kit`; LuaJIT 2.1.
 - Dynamic modules: brotli, zstd (`GetPageSpeed/zstd-nginx-module`), GeoIP2 (HTTP), ModSecurity.
