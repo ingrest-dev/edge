@@ -4,7 +4,7 @@ ARG VERSION
 ARG LUAJIT=2769af8852a4b32687dfdfc55040c4cb4e6a8417
 ARG NDK=3bd7c5619312ca562c5fd5dda238cb8d73bf2a1d
 ARG LUA=43c620962d8d23e534208165ab3f1c68c8fe887b
-ARG STREAM_LUA=eefc17dee2b4033b92fc6c664c114b1892b26270
+ARG STREAM_LUA=5b74db0dcb2aa8b54f130f91bc47c9fa53fc2372
 ARG RESTY_CORE=8c8091a829fc5209980821c3845f936851d5c5e5
 ARG RESTY_LRUCACHE=20869bd34742fa20344c29fe31d4d6506d6827bf
 ARG RESTY_STRING=be19d0f70548a2deb73f5b426af51541be0d7ef9
@@ -74,7 +74,27 @@ RUN apt-get update \
 COPY build.sh /build.sh
 RUN sh /build.sh "${VERSION}"
 
-FROM debian:trixie-20261104-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
+FROM gcr.io/distroless/cc-debian13:latest@sha256:e8343d4a7da8bb210df0c3ea29de38bbadbba6c773bed0cd8bde506fca3a5c44 AS base
+
+FROM debian:trixie-20261104-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS runtime
+
+RUN --mount=type=bind,source=REFRESH,target=/tmp/refresh \
+    --mount=type=bind,from=base,source=/var/lib/dpkg/status.d,target=/tmp/base \
+    apt-get update \
+    && mkdir -p /debs /ctrl /rootfs/var/lib/dpkg/status.d \
+    && cd /debs \
+    && apt-get download $({ ls /tmp/base | grep -v '\.md5sums$'; echo libcrypt1 libmaxminddb0 libpcre2-8-0 libyajl2 | tr ' ' '\n'; } | grep -vx ca-certificates | sort -u) \
+    && for deb in *.deb; do \
+        name=$(dpkg-deb --field "$deb" Package) \
+        && rm -rf /ctrl/* && dpkg-deb --control "$deb" /ctrl \
+        && cp /ctrl/control "/rootfs/var/lib/dpkg/status.d/$name" \
+        && { [ ! -f /ctrl/md5sums ] || cp /ctrl/md5sums "/rootfs/var/lib/dpkg/status.d/$name.md5sums"; } \
+        && dpkg-deb --extract "$deb" /rootfs || exit 1; \
+    done \
+    && find /rootfs/usr/share/doc -type f ! -name copyright -delete \
+    && rm -rf /rootfs/usr/share/man /rootfs/usr/share/lintian /var/lib/apt/lists/*
+
+FROM base
 
 ARG VERSION
 LABEL dev.ingrest.image=edge \
@@ -83,15 +103,12 @@ LABEL dev.ingrest.image=edge \
       org.opencontainers.image.licenses=AGPL-3.0-only \
       org.opencontainers.image.version="${VERSION}"
 
-RUN --mount=type=bind,source=REFRESH,target=/tmp/refresh apt-get update \
-    && apt-get upgrade -y --no-install-recommends \
-    && apt-get install -y --no-install-recommends ca-certificates curl \
-        libssl3t64 libpcre2-8-0 zlib1g libmaxminddb0 libzstd1 libyajl2 libstdc++6 \
-    && rm -rf /var/lib/apt/lists/*
-
+COPY --from=runtime /rootfs /
 COPY --from=build /usr/local/nginx /usr/local/nginx
-COPY --from=build /usr/local/luajit /usr/local/luajit
+COPY --from=build /usr/local/luajit/lib /usr/local/luajit/lib
+COPY --from=build /usr/local/luajit/share /usr/local/luajit/share
 COPY --from=build /usr/local/modsecurity/lib /usr/local/modsecurity/lib
 COPY --from=directives /directives.json /usr/local/nginx/directives.json
-ENV PATH=/usr/local/nginx/sbin:$PATH
+ENV PATH=/usr/local/nginx/sbin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 STOPSIGNAL SIGQUIT
+CMD ["nginx", "-g", "daemon off;"]

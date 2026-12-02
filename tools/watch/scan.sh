@@ -23,5 +23,5 @@ The published image \`$image\` has fixable HIGH or CRITICAL vulnerabilities in D
 | --- | --- | --- | --- | --- |
 $rows
 
-This pull request changes \`REFRESH\`, so the runtime stage installs current packages instead of its cached layer.
+This pull request changes \`REFRESH\`, so the runtime stage downloads current packages instead of its cached layer, and moves the distroless base to its newest digest.
 EOF
