@@ -7,13 +7,22 @@ image=${1:-$(gh release download channels -R "$repo" -p stable.json -O - | jq -r
 case "$image" in ghcr.io/ingrest-dev/edge@sha256:*) ;; *) echo "unexpected image '$image'" >&2; exit 1 ;; esac
 
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-docker run --rm --entrypoint sh "$image" -c '
-	for f in /usr/local/nginx/sbin/nginx /usr/local/nginx/modules/*.so /usr/local/modsecurity/lib/*.so.* /usr/local/luajit/lib/*.so.*; do
-		[ -e "$f" ] && ldd "$f"
-	done | awk "\$2 == \"=>\" && \$3 ~ /^\// {print \$3}" | sort -u | while read -r lib; do
-		dpkg -S "$lib" 2>/dev/null || dpkg -S "$(readlink -f "$lib")" 2>/dev/null || true
-	done | cut -d: -f1 | sort -u' >"$work/linked.txt"
+files=$(docker create "$image")
+trap 'docker rm -f "$files" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+mkdir "$work/root"
+docker export "$files" | tar -x -C "$work/root"
+case $(docker image inspect -f '{{.Architecture}}' "$image") in
+amd64) ld=/lib64/ld-linux-x86-64.so.2 ;;
+arm64) ld=/lib/ld-linux-aarch64.so.1 ;;
+*) echo "unknown architecture of $image" >&2; exit 1 ;;
+esac
+(cd "$work/root" && ls -d usr/local/nginx/sbin/nginx usr/local/nginx/modules/*.so usr/local/nginx/lualib/*.so usr/local/modsecurity/lib/*.so.* usr/local/luajit/lib/*.so.* 2>/dev/null || true) |
+	while read -r f; do
+		docker run --rm --network none --entrypoint "$ld" "$image" --list "/$f"
+	done | awk '$2 == "=>" && $3 ~ /^\// {print $3}' | sort -u | while read -r lib; do
+		real=$(readlink -f "$work/root$lib") || continue
+		grep -l "  ${real#"$work/root/"}\$" "$work/root/var/lib/dpkg/status.d/"*.md5sums 2>/dev/null | head -n 1 || true
+	done | sed 's#.*/##; s#\.md5sums$##' | sort -u >"$work/linked.txt"
 [ -s "$work/linked.txt" ] || { echo "no linked Debian packages found in $image" >&2; exit 1; }
 
 docker run --rm --network host -e HTTPS_PROXY -e https_proxy -e TRIVY_DISABLE_TELEMETRY=true -e TRIVY_SKIP_VERSION_CHECK=true -v "$work:/out" "$trivy" image --quiet \
