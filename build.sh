@@ -6,7 +6,12 @@ LJ=/usr/local/luajit
 LIB=$P/lualib
 cd /src
 
-HARDEN="-D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full"
+case $(uname -m) in
+x86_64) CF=-fcf-protection=full ;;
+aarch64) CF=-mbranch-protection=standard ;;
+*) CF= ;;
+esac
+HARDEN="-D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection $CF"
 HARDEN_LD="-Wl,-z,relro,-z,now"
 
 cmake -S brotli/deps/brotli -B brotli/deps/brotli/out -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBROTLI_DISABLE_TESTS=ON -DCMAKE_C_FLAGS="-O2 $HARDEN" >/dev/null
