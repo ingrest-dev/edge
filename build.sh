@@ -30,7 +30,7 @@ MS=/usr/local/modsecurity
 rm -rf $MS/lib/*.la $MS/lib/pkgconfig
 export MODSECURITY_INC=$MS/include MODSECURITY_LIB=$MS/lib
 
-make -C luajit -j"$(nproc)" PREFIX=$LJ >/dev/null
+make -C luajit -j"$(nproc)" PREFIX=$LJ TARGET_CFLAGS="$HARDEN" TARGET_LDFLAGS="$HARDEN_LD" TARGET_SHLDFLAGS="$HARDEN_LD" >/dev/null
 make -C luajit install PREFIX=$LJ >/dev/null
 export LUAJIT_LIB=$LJ/lib LUAJIT_INC=$LJ/include/luajit-2.1
 
