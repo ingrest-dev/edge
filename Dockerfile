@@ -74,21 +74,27 @@ RUN apt-get update \
 COPY build.sh /build.sh
 RUN sh /build.sh "${VERSION}"
 
+FROM gcr.io/distroless/cc-debian13:latest@sha256:e8343d4a7da8bb210df0c3ea29de38bbadbba6c773bed0cd8bde506fca3a5c44 AS base
+
 FROM debian:trixie-20261104-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS runtime
 
-RUN --mount=type=bind,source=REFRESH,target=/tmp/refresh apt-get update \
-    && mkdir -p /debs /rootfs/var/lib/dpkg/status.d \
+RUN --mount=type=bind,source=REFRESH,target=/tmp/refresh \
+    --mount=type=bind,from=base,source=/var/lib/dpkg/status.d,target=/tmp/base \
+    apt-get update \
+    && mkdir -p /debs /ctrl /rootfs/var/lib/dpkg/status.d \
     && cd /debs \
-    && apt-get download libc6 libcrypt1 libgcc-s1 libmaxminddb0 libpcre2-8-0 libssl3t64 libstdc++6 libyajl2 libzstd1 zlib1g \
+    && apt-get download $({ ls /tmp/base | grep -v '\.md5sums$'; echo libcrypt1 libmaxminddb0 libpcre2-8-0 libyajl2 | tr ' ' '\n'; } | grep -vx ca-certificates | sort -u) \
     && for deb in *.deb; do \
         name=$(dpkg-deb --field "$deb" Package) \
-        && dpkg-deb --ctrl-tarfile "$deb" | tar -xOf - ./control >"/rootfs/var/lib/dpkg/status.d/$name" \
+        && rm -rf /ctrl/* && dpkg-deb --control "$deb" /ctrl \
+        && cp /ctrl/control "/rootfs/var/lib/dpkg/status.d/$name" \
+        && { [ ! -f /ctrl/md5sums ] || cp /ctrl/md5sums "/rootfs/var/lib/dpkg/status.d/$name.md5sums"; } \
         && dpkg-deb --extract "$deb" /rootfs || exit 1; \
     done \
     && find /rootfs/usr/share/doc -type f ! -name copyright -delete \
     && rm -rf /rootfs/usr/share/man /rootfs/usr/share/lintian /var/lib/apt/lists/*
 
-FROM gcr.io/distroless/cc-debian13:latest@sha256:e8343d4a7da8bb210df0c3ea29de38bbadbba6c773bed0cd8bde506fca3a5c44
+FROM base
 
 ARG VERSION
 LABEL dev.ingrest.image=edge \
