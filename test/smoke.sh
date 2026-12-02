@@ -20,7 +20,7 @@ done
 client=edge-smoke-client
 from=$(sed -n 's/^FROM \(debian:[^ ]*\) AS sources$/\1/p' "$here/../Dockerfile")
 printf 'FROM %s\nRUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/*\n' "$from" |
-	docker build --load -q -t "$client" - >/dev/null
+	docker buildx build --load -q -t "$client" - >/dev/null
 h3() { docker run --rm --network "container:$name" "$client" curl -sk --http3-only "$@"; }
 
 for c in fallback lua; do
