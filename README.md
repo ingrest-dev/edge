@@ -29,7 +29,7 @@ Web server image for the [Ingrest](https://github.com/ingrest-dev) panel: nginx 
 - A module pull request lists the compared commits and the repository's published security advisories since the pin, and is labelled `security` when a commit names a CVE, an advisory, a memory safety fix or a bypass.
 - Modules tracked by tags move to their default branch when it has fix commits (not docs, ci, tests) past the pin and the newest tag whose subjects match those words: such fixes can wait months for a release.
 - `scan` also keeps one issue, "Unfixed vulnerabilities in linked libraries": HIGH or CRITICAL findings without a Debian fix in packages that nginx, its modules or libmodsecurity load. Ids checked as not affecting the image go to `tools/watch/unfixed.ignore` with the reason.
-- `scan` runs Trivy on the newest published image every 6 hours: fixable HIGH or CRITICAL Debian packages open a `security` pull request that changes `REFRESH`, which makes the runtime stage reinstall and upgrade its packages.
+- `scan` runs Trivy on the newest published image every 6 hours: fixable HIGH or CRITICAL Debian packages open a `security` pull request that changes `REFRESH`, which makes the runtime stage reinstall and upgrade its packages, and bumps the build in `VERSION`.
 - `patches/` is for emergencies only (see `patches/README.md`).
 
 ## Releases
