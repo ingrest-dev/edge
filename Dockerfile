@@ -1,4 +1,4 @@
-FROM debian:trixie-20261104-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS sources
+FROM debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS sources
 
 ARG VERSION
 ARG LUAJIT=2769af8852a4b32687dfdfc55040c4cb4e6a8417
@@ -76,7 +76,7 @@ RUN sh /build.sh "${VERSION}"
 
 FROM gcr.io/distroless/cc-debian13:latest@sha256:e8343d4a7da8bb210df0c3ea29de38bbadbba6c773bed0cd8bde506fca3a5c44 AS base
 
-FROM debian:trixie-20261104-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS runtime
+FROM debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS runtime
 
 RUN --mount=type=bind,source=REFRESH,target=/tmp/refresh \
     --mount=type=bind,from=base,source=/var/lib/dpkg/status.d,target=/tmp/base \
