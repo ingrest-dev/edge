@@ -29,6 +29,11 @@ for c in fallback lua; do
 done
 cp "$here/nginx.conf" "$work/nginx.conf"
 chmod 644 "$work"/*
+mkdir "$work/static"
+printf plain >"$work/static/a.txt"
+printf from-br-file >"$work/static/a.txt.br"
+chmod 755 "$work" "$work/static"
+chmod 644 "$work"/static/*
 docker run -d --name "$name" --read-only --tmpfs /tmp -p 127.0.0.1:18080:8080 -p 127.0.0.1:18443:8443 -p 127.0.0.1:19000:9000 \
 	-p 127.0.0.1:19001:9001 -p 127.0.0.1:19443:9443 \
 	-v "$work:/test:ro" "$image" nginx -e stderr -c /test/nginx.conf -g "daemon off;" >/dev/null
@@ -43,6 +48,8 @@ for enc in br zstd; do
 	got=$(curl -fs -o /dev/null -w '%header{content-encoding}' -H "Accept-Encoding: $enc" http://127.0.0.1:18080/)
 	[ "$got" = "$enc" ] || fail "content-encoding $enc: got '$got'"
 done
+got=$(curl -fs -H 'Accept-Encoding: br' http://127.0.0.1:18080/static/a.txt)
+[ "$got" = from-br-file ] || fail "brotli_static with disable_symlinks: got '$got'"
 got=$(curl -fs http://127.0.0.1:18080/libs)
 [ "$got" = 'ndk v {"ok":true} a1cb100f' ] || fail "libs: got '$got'"
 got=$(curl -fs -D "$work/headers" http://127.0.0.1:18080/balancer)
