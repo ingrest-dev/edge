@@ -1,0 +1,22 @@
+static: path length without the reserve and the NUL
+
+ngx_http_map_uri_to_path already counts the reserved suffix and the
+terminating NUL in path.len, so += kSuffixLen leaves it 4 bytes long.
+With disable_symlinks on, ngx_open_file_wrapper walks past the name
+and .br files are never served. Set the length like gzip_static.
+
+https://github.com/google/ngx_brotli/issues/134
+---
+diff --git a/static/ngx_http_brotli_static_module.c b/static/ngx_http_brotli_static_module.c
+index cde39b8..9ac1bdf 100644
+--- a/static/ngx_http_brotli_static_module.c
++++ b/static/ngx_http_brotli_static_module.c
+@@ -178,7 +178,7 @@ static ngx_int_t handler(ngx_http_request_t* req) {
+   if (last == NULL) return NGX_HTTP_INTERNAL_SERVER_ERROR;
+   /* +1 for reinstating the terminating 0. */
+   ngx_cpystrn(last, kSuffix, kSuffixLen + 1);
+-  path.len += kSuffixLen;
++  path.len = last + kSuffixLen - path.data;
+ 
+   log = req->connection->log;
+   ngx_log_debug1(NGX_LOG_DEBUG_HTTP, log, 0, "http filename: \"%s\"",
