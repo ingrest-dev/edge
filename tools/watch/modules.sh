@@ -16,7 +16,7 @@ groups=(
 )
 
 ids='CVE-[0-9]{4}-[0-9]+|GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}'
-words='\bsecurity\b|vulnerab|overflow|out[- ]of[- ]bounds|use[- ]after[- ]free|double[- ]free|memory corruption|uninitiali|null pointer deref|segfault|bypass|smuggl|denial of service|\bDoS\b|infinite loop'
+words='\bsecurity\b|vulnerab|overflow|out[- ]of[- ]bounds|use[- ]after[- ]free|double[- ]free|memory corruption|uninitiali|null pointer deref|segfault|segmentation fault|crash|memory leak|\bheap\b|\brace\b|bypass|smuggl|denial of service|\bDoS\b|infinite loop'
 skip='^(docs|ci|style)(\(.*\))?!?:'
 quiet='^(test|tests|chore)(\(.*\))?!?:'
 
@@ -88,17 +88,18 @@ status_of() {
 
 commits() {
 	api --paginate "repos/$1/compare/$2...$3?per_page=100" \
-		--jq '.commits[] | select((.parents | length) < 2) | .commit.message | [(split("\n")[0] | if . == "" then "-" else . end), gsub("[\t\n]"; " ")] | @tsv'
+		--jq '.commits[] | [(.parents | length > 1), (.commit.message | split("\n")[0] | if . == "" then "-" else . end), (.commit.message | gsub("[\t\n]"; " "))] | @tsv'
 }
 
 review() {
-	local subject msg found
-	while IFS=$'\t' read -r subject msg; do
+	local merge subject msg found
+	while IFS=$'\t' read -r merge subject msg; do
 		! grep -qiE "$skip" <<<"$subject" || continue
 		found=$(grep -oiE "$ids" <<<"$msg" | sed -E 's/^(cve|ghsa)/\U\1/I' | sort -u | tr '\n' ' ' | sed 's/ $//' || true)
+		subject=${subject:0:160}
 		if [ -n "$found" ]; then
 			printf '%s (%s)\n' "$subject" "$found"
-		elif ! grep -qiE "$quiet" <<<"$subject" && grep -qiE "$words" <<<"$subject"; then
+		elif [ "$merge" = false ] && ! grep -qiE "$quiet" <<<"$subject" && grep -qiE "$words" <<<"$subject"; then
 			printf '%s\n' "$subject"
 		fi
 	done
@@ -106,7 +107,7 @@ review() {
 
 untagged() {
 	local repo=$1 cur=$2 tag=$3 head base list hits
-	head=$(git ls-remote "https://github.com/$repo" HEAD | awk '{print $1}') || return 1
+	head=$(git ls-remote "https://github.com/$repo" HEAD | awk '{print $1}') || { fail "git ls-remote $repo failed"; return 1; }
 	[[ "$head" =~ ^[0-9a-f]{40}$ ]] && [ "$head" != "$tag" ] && [ "$head" != "$cur" ] || return 1
 	base=$tag
 	[ "$(status_of "$repo" "$tag" "$cur")" != ahead ] || base=$cur
@@ -133,12 +134,12 @@ advisories() {
 	list=$(api --paginate "repos/$repo/security-advisories?state=published&per_page=100" \
 		--jq '.[] | ["\(.ghsa_id) \(.cve_id // "") \(.severity): \(.summary)", ([.vulnerabilities[]?.patched_versions // empty | split(",")[] | gsub("^\\s+|\\s+$"; "") | select(test("^v?[0-9][0-9.]*$"))] | join(" ") | if . == "" then "-" else . end), .published_at] | @tsv') || rc=$?
 	if [ "$rc" = 2 ]; then
-		echo "advisories not read"
+		echo "note: advisories not read"
 		return
 	fi
 	[ "$rc" = 0 ] && [ -n "$list" ] || return 0
 	since=$(api "repos/$repo/commits/$cur" --jq .commit.committer.date) || {
-		echo "advisories not checked: the pinned commit was not found"
+		echo "note: advisories not checked, the pinned commit was not found"
 		return
 	}
 	while IFS=$'\t' read -r text patched published; do
@@ -160,6 +161,11 @@ for g in "${groups[@]}"; do
 	for m in $mods; do
 		arg=${m%%:*}
 		repo=${m#*:}
+		if [ -f tools/watch/hold ] && grep -qE "^$arg( |$)" tools/watch/hold; then
+			echo "$arg is held in tools/watch/hold: kept" >&2
+			tags+=("${repo#*/} held")
+			continue
+		fi
 		: >"$work/refs"
 		cur=$(sed -n "s/^ARG $arg=//p" Dockerfile)
 		out=$(newest "$arg" "$repo") || { echo "no release ref for $repo" >&2; exit 1; }
@@ -189,12 +195,12 @@ for g in "${groups[@]}"; do
 		changed=true
 		echo "- [$repo $tag](https://github.com/$repo/compare/$cur...$sha) ($status)" >>"$body"
 		[ -z "$untagged" ] || echo "  - no release has these fixes yet; commits that name a CVE, an advisory or a security fix: $untagged" >>"$body"
-		advisories "$repo" "$cur" "$pin" | sed 's/^/  - check: /' >>"$body"
+		advisories "$repo" "$cur" "$pin" | sed 's/^note: /  - note: /; t; s/^/  - check: /' >>"$body"
 		rc=0
 		list=$(commits "$repo" "$cur" "$sha") || rc=$?
 		case $rc in
-		0) printf '%s\n' "$list" | review | cut -c1-200 | tr -d '`' | sed 's/^/  - check: `/; s/$/`/' >>"$body" ;;
-		2) echo "  - check: commits not listed, the pin and the new commit share no history" >>"$body" ;;
+		0) printf '%s\n' "$list" | review | tr -d '`' | sed 's/^/  - check: `/; s/$/`/' >>"$body" ;;
+		2) echo "  - note: commits not listed, the pin and the new commit share no history" >>"$body" ;;
 		esac
 	done
 	$changed || continue
