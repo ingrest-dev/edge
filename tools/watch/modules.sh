@@ -16,7 +16,7 @@ groups=(
 )
 
 ids='CVE-[0-9]{4}-[0-9]+|GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}'
-words='\bsecurity\b|vulnerab|overflow|out[- ]of[- ]bounds|use[- ]after[- ]free|double[- ]free|memory corruption|uninitiali|null pointer deref|segfault|segmentation fault|crash|memory leak|\bheap\b|\brace\b|bypass|smuggl|denial of service|\bDoS\b|infinite loop'
+words='\bsecurity\b|vulnerab|overflow|out[- ]of[- ]bounds|use[- ]after[- ]free|double[- ]free|memory corruption|uninitiali|null[- ]pointer|null deref|\bNULL dereference|use of freed|\bleaks?\b|segfault|segmentation fault|crash|memory leak|\bheap\b|\brace\b|bypass|smuggl|denial of service|\bDoS\b|infinite loop'
 skip='^(docs|ci|style)(\(.*\))?!?:'
 quiet='^(test|tests|chore)(\(.*\))?!?:'
 
@@ -117,22 +117,21 @@ untagged() {
 	echo "$head $hits"
 }
 
-covered() {
-	local pin=${1#v} p seen=
+fixed_in_pin() {
+	local pin=${1#v} p hit=
 	for p in $2; do
-		[ "$p" != - ] || continue
+		[ "$p" != - ] || return 1
 		p=${p#v}
-		seen=1
-		[ "${p%%.*}" = "${pin%%.*}" ] || continue
+		[ "$p" != "$pin" ] || hit=1
 		[ "$(printf '%s\n%s\n' "$p" "$pin" | sort -V | tail -n 1)" = "$pin" ] || return 1
 	done
-	[ -n "$seen" ]
+	[ -n "$hit" ]
 }
 
 advisories() {
 	local repo=$1 cur=$2 pin=$3 list since rc=0 text patched published
 	list=$(api --paginate "repos/$repo/security-advisories?state=published&per_page=100" \
-		--jq '.[] | ["\(.ghsa_id) \(.cve_id // "") \(.severity): \(.summary)", ([.vulnerabilities[]?.patched_versions // empty | split(",")[] | gsub("^\\s+|\\s+$"; "") | select(test("^v?[0-9][0-9.]*$"))] | join(" ") | if . == "" then "-" else . end), .published_at] | @tsv') || rc=$?
+		--jq '.[] | ["\(.ghsa_id) \(.cve_id // "") \(.severity): \(.summary)", ([.vulnerabilities[]? | (.patched_versions // "" | if . == "" then "-" else . end) | split(",")[] | gsub("^\\s+|\\s+$"; "") | if test("^v?[0-9][0-9.]*$") then . else "-" end] | join(" ") | if . == "" then "-" else . end), .published_at] | @tsv') || rc=$?
 	if [ "$rc" = 2 ]; then
 		echo "note: advisories not read"
 		return
@@ -144,7 +143,7 @@ advisories() {
 	}
 	while IFS=$'\t' read -r text patched published; do
 		[ "$published" \> "$since" ] || continue
-		[ -z "$pin" ] || ! covered "$pin" "$patched" || continue
+		[ -z "$pin" ] || ! fixed_in_pin "$pin" "$patched" || continue
 		echo "advisory published after the pin: \`${text//\`/}\`"
 	done <<<"$list"
 }
