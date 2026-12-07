@@ -37,8 +37,11 @@ jobs:
           prev=
           change=none
           pr=0
+          published=false
+          version=$(cat VERSION)
           if gh release download channels -R "$GITHUB_REPOSITORY" -p stable.json -p stable.json.minisig 2>/dev/null \
             && minisign -V -q -p keys/edge.pub -m stable.json -x stable.json.minisig; then
+            ! jq -e --arg v "$version" 'any(.images[]; .version == $v)' stable.json >/dev/null || published=true
             prev=$(jq -r '[.images[] | select(.commit != null)] | sort_by(.published_at) | last | .commit // empty' stable.json || true)
           fi
           if [[ "$prev" =~ ^[0-9a-f]{40}$ ]]; then
@@ -51,7 +54,15 @@ jobs:
           if [ "$change" = "ahead VERSION" ] && [ "$pr" = 1 ] && [ "$EVENT" = workflow_dispatch ] && [ "$ACTOR" = "github-actions[bot]" ]; then
             env=release-auto
           fi
-          echo "last published commit '${prev:-unknown}', change since: $change, bot nginx pull requests: $pr, $EVENT by $ACTOR: environment $env"
+          if $published; then
+            if [ "$change" != none ] && [ "$change" != error ] \
+              && grep -qE '(^| )(Dockerfile|build\.sh|REFRESH|MIN_PANEL|keys/nginx\.gpg|patches/[^ ]*|tools/directives/[^ ]*)( |$)' <<<"${change#* }"; then
+              echo "::error::image inputs changed since $prev, but VERSION $version is already published: bump the build in VERSION"
+              exit 1
+            fi
+            env=none
+          fi
+          echo "VERSION $version published: $published, last published commit '${prev:-unknown}', change since: $change, bot nginx pull requests: $pr, $EVENT by $ACTOR: environment $env"
           echo "environment=$env" >>"$GITHUB_OUTPUT"
           echo "prev=$prev" >>"$GITHUB_OUTPUT"
 
