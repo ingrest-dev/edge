@@ -94,9 +94,10 @@ jobs:
           [ "${#names[@]}" != 1 ] || subject="build(${names[0]}): $next"
           edits=$(IFS=';'; echo "${all[*]}")
           branch="modules-$(printf '%s\n%s' "$next" "$edits" | sha256sum | cut -c1-8)"
-          proposed=$(gh pr list --state all --head "$branch" --json number --jq '.[].number')
+          proposed=$(gh pr list --state all --author app/github-actions --head "$branch" --json number,isCrossRepository \
+            --jq '[.[] | select(.isCrossRepository | not) | "#\(.number)"] | join(" ")')
           if [ -n "$proposed" ]; then
-            echo "pull request #$proposed proposed these moves before"
+            echo "pull request $proposed proposed these moves before"
             exit 0
           fi
           push=()
