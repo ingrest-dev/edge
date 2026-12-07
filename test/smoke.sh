@@ -19,8 +19,9 @@ for f in /usr/local/nginx/modules/ngx_stream_geoip2_module.so /bin/sh /bin/bash 
 done
 client=edge-smoke-client
 from=$(sed -n 's/^FROM \(debian:[^ ]*\) AS sources$/\1/p' "$here/../Dockerfile")
-printf 'FROM %s\nRUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/*\n' "$from" |
+printf 'FROM %s\nRUN . /etc/os-release && echo "deb http://deb.debian.org/debian $VERSION_CODENAME-backports main" >/etc/apt/sources.list.d/backports.list && apt-get update && apt-get install -y --no-install-recommends -t "$VERSION_CODENAME-backports" curl ca-certificates && rm -rf /var/lib/apt/lists/*\n' "$from" |
 	docker buildx build --load -q -t "$client" - >/dev/null
+docker run --rm "$client" curl -V | grep -q ngtcp2 || fail "smoke client curl lacks ngtcp2: the OpenSSL QUIC client loses its QPACK encoder stream at times"
 h3() { docker run --rm --network "container:$name" "$client" curl -sk --http3-only "$@"; }
 
 for c in fallback lua; do
