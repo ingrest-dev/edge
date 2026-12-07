@@ -16,7 +16,7 @@ groups=(
 )
 
 ids='CVE-[0-9]{4}-[0-9]+|GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}'
-words='\bsecurity\b|vulnerab|overflow|out[- ]of[- ]bounds|use[- ]after[- ]free|double[- ]free|memory corruption|uninitiali|null pointer deref|segfault|segmentation fault|crash|memory leak|\bheap\b|\brace\b|bypass|smuggl|denial of service|\bDoS\b|infinite loop'
+words='\bsecurity\b|vulnerab|overflow|out[- ]of[- ]bounds|use[- ]after[- ]free|double[- ]free|memory corruption|uninitiali|null[- ]pointer|null deref|\bNULL dereference|use of freed|\bleaks?\b|segfault|segmentation fault|crash|memory leak|\bheap\b|\brace\b|bypass|smuggl|denial of service|\bDoS\b|infinite loop'
 skip='^(docs|ci|style)(\(.*\))?!?:'
 quiet='^(test|tests|chore)(\(.*\))?!?:'
 
