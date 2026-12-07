@@ -117,26 +117,12 @@ untagged() {
 	echo "$head $hits"
 }
 
-covered() {
-	local pin=${1#v} major p pm same= newer= older=
-	major=${pin%%.*}
-	[[ $major =~ ^[0-9]+$ ]] || return 1
+fixed_in_pin() {
+	local pin=${1#v} p
 	for p in $2; do
-		[ "$p" != - ] || continue
-		p=${p#v}
-		[[ $p =~ ^[0-9][0-9.]*$ ]] || return 1
-		pm=${p%%.*}
-		if [ "$pm" -eq "$major" ]; then
-			same=1
-			[ "$(printf '%s\n%s\n' "$p" "$pin" | sort -V | tail -n 1)" = "$pin" ] || return 1
-		elif [ "$pm" -gt "$major" ]; then
-			newer=1
-		else
-			older=1
-		fi
+		[ "${p#v}" != "$pin" ] || return 0
 	done
-	[ -z "$same" ] || return 0
-	[ -z "$newer" ] && [ -n "$older" ]
+	return 1
 }
 
 advisories() {
@@ -154,7 +140,7 @@ advisories() {
 	}
 	while IFS=$'\t' read -r text patched published; do
 		[ "$published" \> "$since" ] || continue
-		[ -z "$pin" ] || ! covered "$pin" "$patched" || continue
+		[ -z "$pin" ] || ! fixed_in_pin "$pin" "$patched" || continue
 		echo "advisory published after the pin: \`${text//\`/}\`"
 	done <<<"$list"
 }
