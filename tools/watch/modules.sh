@@ -120,6 +120,7 @@ untagged() {
 fixed_in_pin() {
 	local pin=${1#v} p hit=
 	for p in $2; do
+		[ "$p" != - ] || return 1
 		p=${p#v}
 		[ "$p" != "$pin" ] || hit=1
 		[ "$(printf '%s\n%s\n' "$p" "$pin" | sort -V | tail -n 1)" = "$pin" ] || return 1
@@ -130,7 +131,7 @@ fixed_in_pin() {
 advisories() {
 	local repo=$1 cur=$2 pin=$3 list since rc=0 text patched published
 	list=$(api --paginate "repos/$repo/security-advisories?state=published&per_page=100" \
-		--jq '.[] | ["\(.ghsa_id) \(.cve_id // "") \(.severity): \(.summary)", ([.vulnerabilities[]?.patched_versions // empty | split(",")[] | gsub("^\\s+|\\s+$"; "") | select(test("^v?[0-9][0-9.]*$"))] | join(" ") | if . == "" then "-" else . end), .published_at] | @tsv') || rc=$?
+		--jq '.[] | ["\(.ghsa_id) \(.cve_id // "") \(.severity): \(.summary)", ([.vulnerabilities[]? | (.patched_versions // "-") | split(",")[] | gsub("^\\s+|\\s+$"; "") | if test("^v?[0-9][0-9.]*$") then . else "-" end] | join(" ") | if . == "" then "-" else . end), .published_at] | @tsv') || rc=$?
 	if [ "$rc" = 2 ]; then
 		echo "note: advisories not read"
 		return
