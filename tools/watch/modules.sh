@@ -123,7 +123,7 @@ covered() {
 		[ "$p" != - ] || continue
 		p=${p#v}
 		seen=1
-		[ "${p%%.*}" = "${pin%%.*}" ] || continue
+		[ "${p%%.*}" -ge "${pin%%.*}" ] 2>/dev/null || continue
 		[ "$(printf '%s\n%s\n' "$p" "$pin" | sort -V | tail -n 1)" = "$pin" ] || return 1
 	done
 	[ -n "$seen" ]
