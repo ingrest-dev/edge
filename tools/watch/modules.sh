@@ -153,6 +153,16 @@ bodies=${BODIES:-$work/bodies}
 mkdir -p "$bodies"
 for g in "${groups[@]}"; do
 	read -r name mods <<<"$g"
+	held=
+	for m in $mods; do
+		if [ -f tools/watch/hold ] && grep -qE "^${m%%:*}( |$)" tools/watch/hold; then
+			held=${m%%:*}
+		fi
+	done
+	if [ -n "$held" ]; then
+		echo "$held is held in tools/watch/hold: group $name kept" >&2
+		continue
+	fi
 	changed=false
 	edits=()
 	tags=()
@@ -161,11 +171,6 @@ for g in "${groups[@]}"; do
 	for m in $mods; do
 		arg=${m%%:*}
 		repo=${m#*:}
-		if [ -f tools/watch/hold ] && grep -qE "^$arg( |$)" tools/watch/hold; then
-			echo "$arg is held in tools/watch/hold: kept" >&2
-			tags+=("${repo#*/} held")
-			continue
-		fi
 		: >"$work/refs"
 		cur=$(sed -n "s/^ARG $arg=//p" Dockerfile)
 		out=$(newest "$arg" "$repo") || { echo "no release ref for $repo" >&2; exit 1; }
