@@ -118,11 +118,13 @@ untagged() {
 }
 
 fixed_in_pin() {
-	local pin=${1#v} p
+	local pin=${1#v} p hit=
 	for p in $2; do
-		[ "${p#v}" != "$pin" ] || return 0
+		p=${p#v}
+		[ "$p" != "$pin" ] || hit=1
+		[ "$(printf '%s\n%s\n' "$p" "$pin" | sort -V | tail -n 1)" = "$pin" ] || return 1
 	done
-	return 1
+	[ -n "$hit" ]
 }
 
 advisories() {
