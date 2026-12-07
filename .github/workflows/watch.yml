@@ -94,14 +94,13 @@ jobs:
           [ "${#names[@]}" != 1 ] || subject="build(${names[0]}): $next"
           edits=$(IFS=';'; echo "${all[*]}")
           branch="modules-$(printf '%s\n%s' "$next" "$edits" | sha256sum | cut -c1-8)"
-          push=()
-          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
-            if [ -n "$(gh pr list --state all --head "$branch" --json number --jq '.[].number')" ]; then
-              echo "branch $branch has a pull request: these moves were proposed before"
-              exit 0
-            fi
-            push=(--force)
+          proposed=$(gh pr list --state all --head "$branch" --json number --jq '.[].number')
+          if [ -n "$proposed" ]; then
+            echo "pull request #$proposed proposed these moves before"
+            exit 0
           fi
+          push=()
+          ! git ls-remote --exit-code --heads origin "$branch" >/dev/null || push=(--force)
           label=()
           if $triage; then
             gh label create security-triage --color FBCA04 --description "Matched security patterns: check it, then label it security or drop this label" 2>/dev/null || true
