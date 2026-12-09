@@ -53,6 +53,9 @@ got=$(curl -fs -H 'Accept-Encoding: br' http://127.0.0.1:18080/static/a.txt)
 [ "$got" = from-br-file ] || fail "brotli_static with disable_symlinks: got '$got'"
 got=$(curl -fs http://127.0.0.1:18080/libs)
 [ "$got" = 'ndk v {"ok":true} a1cb100f' ] || fail "libs: got '$got'"
+got=$(curl -fs http://127.0.0.1:18080/ban)
+[ "$got" = r:ban ] || fail "set_by_lua ban guard passes: got '$got'"
+curl -s -o /dev/null 'http://127.0.0.1:18080/ban?go=1' && fail "set_by_lua ban guard: no 444"
 got=$(curl -fs -D "$work/headers" http://127.0.0.1:18080/balancer)
 [ "$got" = backend ] || fail "balancer_by_lua: got '$got'"
 grep -qi '^x-failure: failed' "$work/headers" || fail "balancer retry or header_filter_by_lua: $(cat "$work/headers")"
