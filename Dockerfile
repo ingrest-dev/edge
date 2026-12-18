@@ -56,7 +56,7 @@ RUN for d in /patches/*/; do \
         "${BROTLI}" "${BROTLI_LIB}" "${ZSTD}" "${GEOIP2}" "${MODSECURITY}" "${LIBMODSECURITY}"; find /patches -name '*.patch' -type f | sort | xargs -r sha256sum; } \
         | sha256sum | cut -c1-16 >/src/fingerprint
 
-FROM golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 AS directives
+FROM golang:1.27.5-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c AS directives
 
 ENV GOTOOLCHAIN=local GOTELEMETRY=off GOFLAGS=-mod=mod
 COPY --from=sources /src /src
